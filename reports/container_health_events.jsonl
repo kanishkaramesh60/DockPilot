@@ -128,3 +128,14 @@
 {"timestamp": "2026-11-10T09:27:23+00:00", "type": "health_alert", "container_id": "6153cfb44118", "container_name": "dockpilot-demo-web-1", "status": "stopped", "reason": "Container state is exited."}
 {"timestamp": "2026-11-15T09:11:00+00:00", "type": "health_alert", "container_id": "4dc539db75cf", "container_name": "dockpilot-prometheus", "status": "stopped", "reason": "Container state is exited."}
 {"timestamp": "2026-11-15T09:14:38+00:00", "type": "health_recovered", "container_id": "4dc539db75cf", "container_name": "dockpilot-prometheus", "previous_status": "stopped", "status": "healthy", "confirmed_healthy": true}
+{"timestamp": "2026-11-25T15:19:15+00:00", "type": "health_alert", "container_id": "2145d3da4a15", "container_name": "dockpilot-grafana", "status": "stopped", "reason": "Container state is exited."}
+{"timestamp": "2026-11-25T15:19:15+00:00", "type": "health_alert", "container_id": "285d22664e15", "container_name": "dockpilot-alertmanager", "status": "stopped", "reason": "Container state is exited."}
+{"timestamp": "2026-11-25T15:19:15+00:00", "type": "health_alert", "container_id": "4dc539db75cf", "container_name": "dockpilot-prometheus", "status": "stopped", "reason": "Container state is exited."}
+{"timestamp": "2026-11-25T15:19:15+00:00", "type": "health_alert", "container_id": "110a8153d4f7", "container_name": "dockpilot-node-exporter", "status": "stopped", "reason": "Container state is exited."}
+{"timestamp": "2026-11-25T15:19:15+00:00", "type": "health_alert", "container_id": "e82f08fda07f", "container_name": "dockpilot-cadvisor", "status": "stopped", "reason": "Container state is exited."}
+{"timestamp": "2026-11-25T15:19:30+00:00", "type": "health_recovered", "container_id": "2145d3da4a15", "container_name": "dockpilot-grafana", "previous_status": "stopped", "status": "starting", "confirmed_healthy": false}
+{"timestamp": "2026-11-25T15:19:30+00:00", "type": "health_recovered", "container_id": "285d22664e15", "container_name": "dockpilot-alertmanager", "previous_status": "stopped", "status": "starting", "confirmed_healthy": false}
+{"timestamp": "2026-11-25T15:19:30+00:00", "type": "health_recovered", "container_id": "4dc539db75cf", "container_name": "dockpilot-prometheus", "previous_status": "stopped", "status": "starting", "confirmed_healthy": false}
+{"timestamp": "2026-11-25T15:19:30+00:00", "type": "health_recovered", "container_id": "110a8153d4f7", "container_name": "dockpilot-node-exporter", "previous_status": "stopped", "status": "healthy", "confirmed_healthy": true}
+{"timestamp": "2026-11-25T15:19:30+00:00", "type": "health_recovered", "container_id": "e82f08fda07f", "container_name": "dockpilot-cadvisor", "previous_status": "stopped", "status": "starting", "confirmed_healthy": false}
+{"timestamp": "2026-12-01T15:58:04+00:00", "type": "health_alert", "container_id": "d1f665fd9bd0", "container_name": "dp-test-web-alt", "status": "stopped", "reason": "Container state is exited."}

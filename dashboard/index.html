@@ -1038,6 +1038,7 @@ let containers = [];
 let busy = false;
 let statsInterval = null;
 let statsContainerId = null;
+let statsTargetId = "outputContent";
 let statsHistory = [];
 let previousNetworkSample = null;
 const MAX_STATS_SAMPLES = 20;
@@ -1479,88 +1480,186 @@ async function showLogs(id) {
 
 
 
-async function showStats(id) {
+async function showStats(id, targetId = "outputContent") {
     stopStatsPolling();
-    showOutput("Live container statistics", "Fetching Docker statistics...");
+
+    const monitoringMode = targetId === "monitoringStatsContent";
+
+    if (monitoringMode) {
+        const panel = document.getElementById("monitoringStatsPanel");
+        if (panel) panel.hidden = false;
+    } else {
+        showOutput("Live container statistics", "Fetching Docker statistics...");
+    }
+
     statsContainerId = id;
+    statsTargetId = targetId;
     statsHistory = [];
     previousNetworkSample = null;
-    document.getElementById("outputContent").classList.add("stats-dashboard");
-    document.getElementById("outputContent").innerHTML = `
+
+    const target = document.getElementById(targetId);
+    if (!target) return;
+
+    target.classList.add("stats-dashboard");
+
+    target.innerHTML = `
         <div class="stats-grid">
-            <div class="stat-tile"><div class="stat-label">CPU usage</div><div class="stat-value" id="cpuCurrent">— <span class="stat-unit">%</span></div></div>
-            <div class="stat-tile"><div class="stat-label">Memory usage</div><div class="stat-value" id="memoryCurrent">—</div><div class="stat-label" id="memoryPercent">Waiting for sample...</div></div>
-        </div>
-        <div class="chart-card"><div class="chart-title">CPU usage over time</div><div class="chart-subtitle">One sample every 5 seconds · latest 20 samples</div><canvas id="cpuChart" class="chart-canvas" aria-label="CPU usage line graph"></canvas></div>
-        <div class="chart-card"><div class="chart-title">Memory utilization</div><div class="chart-subtitle">Used memory compared with the Docker-reported memory limit</div>
-            <div class="memory-chart-row"><canvas id="memoryChart" class="memory-canvas" aria-label="Memory usage doughnut chart"></canvas>
-                <div class="chart-legend"><div><span class="legend-dot" style="background:#38bdf8"></span><span id="memoryUsedLegend">Used: —</span></div>
-                <div><span class="legend-dot" style="background:#26354c"></span><span id="memoryFreeLegend">Remaining: —</span></div></div>
+            <div class="stat-tile">
+                <div class="stat-label">CPU usage</div>
+                <div class="stat-value" id="cpuCurrent">— <span class="stat-unit">%</span></div>
+            </div>
+            <div class="stat-tile">
+                <div class="stat-label">Memory usage</div>
+                <div class="stat-value" id="memoryCurrent">—</div>
+                <div class="stat-label" id="memoryPercent">Waiting for sample...</div>
             </div>
         </div>
-        <div class="chart-card"><div class="chart-title">Network throughput</div><div class="chart-subtitle">Receive and transmit rates from successive Docker samples (KiB/s)</div><canvas id="networkChart" class="chart-canvas" aria-label="Network receive and transmit line graph"></canvas></div>
-        <div class="stats-footer" id="statsUpdated">Waiting for first sample...</div>`;
-    await refreshContainerStats(id);
-    if (statsContainerId === id) statsInterval = setInterval(() => refreshContainerStats(id), STATS_REFRESH_MS);
-}
 
-async function refreshContainerStats(id) {
+        <div class="chart-card">
+            <div class="chart-title">CPU usage over time</div>
+            <div class="chart-subtitle">One sample every 5 seconds · latest 20 samples</div>
+            <canvas id="cpuChart" class="chart-canvas"></canvas>
+        </div>
+
+        <div class="chart-card">
+            <div class="chart-title">Memory utilization</div>
+            <div class="chart-subtitle">Used memory compared with Docker-reported limit</div>
+            <div class="memory-chart-row">
+                <canvas id="memoryChart" class="memory-canvas"></canvas>
+                <div class="chart-legend">
+                    <div>
+                        <span class="legend-dot" style="background:#38bdf8"></span>
+                        <span id="memoryUsedLegend">Used: —</span>
+                    </div>
+                    <div>
+                        <span class="legend-dot" style="background:#26354c"></span>
+                        <span id="memoryFreeLegend">Remaining: —</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="chart-card">
+            <div class="chart-title">Network throughput</div>
+            <div class="chart-subtitle">Receive and transmit rates (KiB/s)</div>
+            <canvas id="networkChart" class="chart-canvas"></canvas>
+        </div>
+
+        <div class="stats-footer" id="statsUpdated">Waiting for first sample...</div>
+    `;
+
+    await refreshContainerStats(id, targetId);
+
+    if (statsContainerId === id) {
+        statsInterval = setInterval(
+            () => refreshContainerStats(id, targetId),
+            STATS_REFRESH_MS
+        );
+    }
+}
+async function refreshContainerStats(id, targetId = "outputContent") {
     if (statsContainerId !== id) return;
+
     try {
         const data = await api(`/api/containers/${encodeURIComponent(id)}/stats`);
         const now = Date.now();
-        let rxRate = 0, txRate = 0;
+
+        let rxRate = 0;
+        let txRate = 0;
+
         if (previousNetworkSample) {
-            const elapsed = Math.max((now - previousNetworkSample.time) / 1000, 0.001);
+            const elapsed = Math.max(
+                (now - previousNetworkSample.time) / 1000,
+                0.001
+            );
+
             rxRate = Math.max(0, data.network_rx_bytes - previousNetworkSample.rx) / elapsed / 1024;
             txRate = Math.max(0, data.network_tx_bytes - previousNetworkSample.tx) / elapsed / 1024;
         }
-        previousNetworkSample = { time: now, rx: data.network_rx_bytes || 0, tx: data.network_tx_bytes || 0 };
+
+        previousNetworkSample = {
+            time: now,
+            rx: data.network_rx_bytes || 0,
+            tx: data.network_tx_bytes || 0
+        };
+
         statsHistory.push({
             time: new Date(now).toLocaleTimeString(),
             cpu: Number(data.cpu_percent) || 0,
             memoryUsage: Number(data.memory_usage_bytes) || 0,
             memoryLimit: Number(data.memory_limit_bytes) || 0,
-            rxRate, txRate
+            rxRate,
+            txRate
         });
+
         if (statsHistory.length > MAX_STATS_SAMPLES) statsHistory.shift();
 
         const mib = bytes => (bytes / (1024 * 1024)).toFixed(2) + " MiB";
-        const cpu = document.getElementById("cpuCurrent");
-        const memory = document.getElementById("memoryCurrent");
-        if (!cpu || !memory || statsContainerId !== id) return;
+
+        const target = document.getElementById(targetId);
+        if (!target || statsContainerId !== id) return;
+
+        const cpu = target.querySelector("#cpuCurrent");
+        const memory = target.querySelector("#memoryCurrent");
+
+        if (!cpu || !memory) return;
+
         cpu.innerHTML = `${(Number(data.cpu_percent) || 0).toFixed(2)} <span class="stat-unit">%</span>`;
         memory.textContent = mib(data.memory_usage_bytes || 0);
-        document.getElementById("memoryPercent").textContent =
-            data.memory_percent == null ? "Memory limit unavailable" : `${Number(data.memory_percent).toFixed(2)}% of limit`;
-        document.getElementById("memoryUsedLegend").textContent = `Used: ${mib(data.memory_usage_bytes || 0)}`;
-        const remaining = Math.max((data.memory_limit_bytes || 0) - (data.memory_usage_bytes || 0), 0);
-        document.getElementById("memoryFreeLegend").textContent =
-            data.memory_limit_bytes ? `Remaining: ${mib(remaining)}` : "Remaining: limit unavailable";
-        document.getElementById("statsUpdated").textContent =
+
+        target.querySelector("#memoryPercent").textContent =
+            data.memory_percent == null
+                ? "Memory limit unavailable"
+                : `${Number(data.memory_percent).toFixed(2)}% of limit`;
+
+        target.querySelector("#memoryUsedLegend").textContent =
+            `Used: ${mib(data.memory_usage_bytes || 0)}`;
+
+        const remaining = Math.max(
+            (data.memory_limit_bytes || 0) - (data.memory_usage_bytes || 0),
+            0
+        );
+
+        target.querySelector("#memoryFreeLegend").textContent =
+            data.memory_limit_bytes
+                ? `Remaining: ${mib(remaining)}`
+                : "Remaining: limit unavailable";
+
+        target.querySelector("#statsUpdated").textContent =
             `Container: ${data.name} · Updated ${new Date(now).toLocaleTimeString()} · Refreshing every 5 seconds`;
-        drawLineChart("cpuChart", statsHistory.map(s => s.cpu), "#38bdf8", "%");
-        drawDoughnutChart("memoryChart", Number(data.memory_usage_bytes) || 0, Number(data.memory_limit_bytes) || 0);
-        drawNetworkChart("networkChart", statsHistory);
-        const error = document.getElementById("statsError");
+
+        drawLineChart("cpuChart", statsHistory.map(s => s.cpu), "#38bdf8", "%", targetId);
+        drawDoughnutChart(
+            "memoryChart",
+            Number(data.memory_usage_bytes) || 0,
+            Number(data.memory_limit_bytes) || 0,
+            targetId
+        );
+        drawNetworkChart("networkChart", statsHistory, targetId);
+
+        const error = target.querySelector("#statsError");
         if (error) error.remove();
+
     } catch (error) {
-        const output = document.getElementById("outputContent");
-        if (output && statsContainerId === id) {
-            let errorLine = document.getElementById("statsError");
+        const target = document.getElementById(targetId);
+
+        if (target && statsContainerId === id) {
+            let errorLine = target.querySelector("#statsError");
+
             if (!errorLine) {
                 errorLine = document.createElement("div");
                 errorLine.id = "statsError";
                 errorLine.className = "error";
                 errorLine.style.marginTop = "12px";
-                output.appendChild(errorLine);
+                target.appendChild(errorLine);
             }
+
             errorLine.textContent = `Statistics unavailable: ${error.message}`;
         }
+
         if (/not running/i.test(error.message)) stopStatsPolling();
     }
 }
-
 function stopStatsPolling() {
     if (statsInterval !== null) { clearInterval(statsInterval); statsInterval = null; }
     statsContainerId = null;
@@ -1584,8 +1683,9 @@ function prepareCanvas(canvas) {
     return { ctx, width: rect.width, height: rect.height };
 }
 
-function drawLineChart(canvasId, values, color, unit) {
-    const prepared = prepareCanvas(document.getElementById(canvasId));
+function drawLineChart(canvasId, values, color, unit, targetId = "outputContent") {
+    const root = document.getElementById(targetId);
+    const prepared = prepareCanvas(root ? root.querySelector(`#${canvasId}`) : null);
     if (!prepared) return;
     const { ctx, width, height } = prepared;
     ctx.clearRect(0, 0, width, height);
@@ -1612,8 +1712,9 @@ function drawLineChart(canvasId, values, color, unit) {
     ctx.fillText(last, Math.max(left, width - right - ctx.measureText(last).width), height - 7);
 }
 
-function drawDoughnutChart(canvasId, used, limit) {
-    const prepared = prepareCanvas(document.getElementById(canvasId));
+function drawDoughnutChart(canvasId, used, limit, targetId = "outputContent") {
+    const root = document.getElementById(targetId);
+    const prepared = prepareCanvas(root ? root.querySelector(`#${canvasId}`) : null);
     if (!prepared) return;
     const { ctx, width, height } = prepared;
     ctx.clearRect(0, 0, width, height);
@@ -1632,8 +1733,9 @@ function drawDoughnutChart(canvasId, used, limit) {
     ctx.textAlign = "start";
 }
 
-function drawNetworkChart(canvasId, history) {
-    const prepared = prepareCanvas(document.getElementById(canvasId));
+function drawNetworkChart(canvasId, history, targetId = "outputContent") {
+    const root = document.getElementById(targetId);
+    const prepared = prepareCanvas(root ? root.querySelector(`#${canvasId}`) : null);
     if (!prepared) return;
     const { ctx, width, height } = prepared;
     ctx.clearRect(0, 0, width, height);
@@ -1664,10 +1766,25 @@ function drawNetworkChart(canvasId, history) {
 
 window.addEventListener("resize", () => {
     if (!statsContainerId || !statsHistory.length) return;
+
     const latest = statsHistory[statsHistory.length - 1];
-    drawLineChart("cpuChart", statsHistory.map(s => s.cpu), "#38bdf8", "%");
-    drawDoughnutChart("memoryChart", latest.memoryUsage, latest.memoryLimit);
-    drawNetworkChart("networkChart", statsHistory);
+
+    drawLineChart(
+        "cpuChart",
+        statsHistory.map(s => s.cpu),
+        "#38bdf8",
+        "%",
+        statsTargetId
+    );
+
+    drawDoughnutChart(
+        "memoryChart",
+        latest.memoryUsage,
+        latest.memoryLimit,
+        statsTargetId
+    );
+
+    drawNetworkChart("networkChart", statsHistory, statsTargetId);
 });
 
 function showOutput(title, content) {
@@ -2051,6 +2168,9 @@ setInterval(loadVolumes, 30000);
     const footer = main.querySelector('.footer');
 
     // Move existing modules to their dedicated pages
+    move(topline, 'overview');
+    move(cards, 'overview');
+    move(system, 'overview');
     move(containerTable, 'containers');
     move(create, 'containers');
     move(images, 'images');
@@ -2427,7 +2547,39 @@ setInterval(loadVolumes, 30000);
       </div>
       <div id="envToast" class="env-toast"></div>
     `;
+    // -------------------------------------------------------------
+    // Page: RESOURCE MONITORING
+    // -------------------------------------------------------------
+    pages.monitoring.innerHTML = `
+      <div class="page-heading">
+        <h1>Resource Monitoring</h1>
+        <div class="subtitle">Live CPU, memory and network statistics from your Docker containers</div>
+      </div>
 
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>Container Selection</h2>
+            <div class="subtitle">Select a running container to monitor its resources</div>
+          </div>
+          <button type="button" id="refreshMonitoringBtn">Refresh Containers</button>
+        </div>
+
+        <div style="padding:16px">
+          <label for="monitoringContainerSelect">Select Container</label>
+          <select id="monitoringContainerSelect" style="width:100%;max-width:500px;padding:10px;margin-top:8px">
+            <option value="">Loading running containers...</option>
+          </select>
+          <div id="monitoringMessage" class="message" style="margin-top:12px">
+            Select a running container to view live statistics.
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" id="monitoringStatsPanel" hidden>
+        <div id="monitoringStatsContent" class="output-content stats-dashboard"></div>
+      </section>
+    `;
     // -------------------------------------------------------------
     // Page: CONTAINER HEALTH
     // -------------------------------------------------------------
@@ -2686,15 +2838,43 @@ setInterval(loadVolumes, 30000);
       });
       triggerPageLoader(targetPageKey);
     };
+async function loadDockPilotMonitoring() {
+    const select = document.getElementById("monitoringContainerSelect");
+    const message = document.getElementById("monitoringMessage");
 
+    if (!select || !message) return;
+
+    try {
+        await loadContainers();
+
+        const runningContainers = containers.filter(
+            c => c.status === "running"
+        );
+
+        select.innerHTML = '<option value="">-- Select a running container --</option>';
+
+        runningContainers.forEach(c => {
+            const option = document.createElement("option");
+            option.value = c.id;
+            option.textContent = `${c.name} (${c.image})`;
+            select.appendChild(option);
+        });
+
+        message.textContent = runningContainers.length
+            ? `${runningContainers.length} running containers available for monitoring.`
+            : "No running containers found in your Docker Engine.";
+
+    } catch (error) {
+        message.textContent = `Unable to load containers: ${error.message}`;
+    }
+}
     function triggerPageLoader(pageKey) {
       if (pageKey === 'overview') { loadDockPilotOverview(); }
       else if (pageKey === 'containers') { if (typeof loadContainers === 'function') loadContainers(); }
       else if (pageKey === 'images') { if (typeof loadImages === 'function') loadImages(); }
       else if (pageKey === 'networks') { if (typeof loadNetworks === 'function') loadNetworks(); }
       else if (pageKey === 'volumes') { if (typeof loadVolumes === 'function') loadVolumes(); }
-      else if (pageKey === 'monitoring') { if (typeof loadContainers === 'function') loadContainers(); }
-      else if (pageKey === 'health') { loadDockPilotHealth(); loadDockPilotHealthEvents(); }
+      else if (pageKey === 'monitoring') { loadDockPilotMonitoring(); }      else if (pageKey === 'health') { loadDockPilotHealth(); loadDockPilotHealthEvents(); }
       else if (pageKey === 'prometheus') { loadDockPilotPrometheus(); }
       else if (pageKey === 'alerts') { loadDockPilotAlertmanager(); }
       else if (pageKey === 'security') { loadDockPilotSecurityAudit(); loadDockPilotSecurityAuditHistory(); }
@@ -2734,7 +2914,33 @@ setInterval(loadVolumes, 30000);
     on('recommendRecoveryBtn', 'click', createDockPilotRecoveryRecommendation);
     on('refreshPredictionsBtn', 'click', loadDockPilotPredictions);
     on('refreshMetricsHistoryBtn', 'click', loadDockPilotMetrics);
+    on('refreshMonitoringBtn', 'click', loadDockPilotMonitoring);
+    on('monitoringContainerSelect', 'change', function() {
+        const id = this.value;
+        const panel = el('monitoringStatsPanel');
+        const message = el('monitoringMessage');
 
+        stopStatsPolling();
+
+        if (panel) panel.hidden = true;
+
+        if (!id) {
+            if (message) {
+                message.textContent = 'Select a running container to view live statistics.';
+            }
+            return;
+        }
+
+        if (message) {
+            message.textContent = 'Fetching live Docker statistics...';
+        }
+
+        showStats(id, 'monitoringStatsContent');
+
+        if (message) {
+            message.textContent = 'Live monitoring active. Refreshing every 5 seconds.';
+        }
+    });
     // Initial Overview load
     loadDockPilotOverview();
   }
